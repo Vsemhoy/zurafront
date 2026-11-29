@@ -4,12 +4,13 @@ import { Area, CartesianGrid, ComposedChart, ReferenceLine, ResponsiveContainer,
 import { ledgerApi } from '../entities/ledger/api';
 import { formatMoney } from '../entities/ledger/model';
 import { ledgerPeriodFilters, reportMetrics, reportSeries, summarizeLedgerReport } from '../entities/ledger/flow';
+import LedgerIncomeReport from './LedgerIncomeReport';
 import LedgerExpenseReport from './LedgerExpenseReport';
 import { displayLedgerMonth } from '../entities/ledger/dates';
 
 export default function LedgerReport({ scopeId, params, change, projects }) {
-  const groupBy = ['categories', 'projects'].includes(params.get('group_by')) ? params.get('group_by') : 'accounts';
-  return <><div className="ledger-tabs" aria-label="Вид отчёта">{[['accounts', 'Остатки'], ['categories', 'По категориям'], ['projects', 'По проектам']].map(([id, title]) => <button key={id} aria-pressed={groupBy === id} onClick={() => change({ group_by: id, all_time: '' })}>{title}</button>)}</div>{groupBy === 'accounts' ? <LedgerBalanceReport scopeId={scopeId} params={params} change={change}/> : <LedgerExpenseReport scopeId={scopeId} params={params} change={change} projects={projects} groupBy={groupBy}/>}</>;
+  const groupBy = ['categories', 'projects', 'income'].includes(params.get('group_by')) ? params.get('group_by') : 'accounts';
+  return <><div className="ledger-tabs" aria-label="Вид отчёта">{[['accounts', 'Остатки'], ['categories', 'По категориям'], ['projects', 'По проектам'], ['income', 'Доходы и удержания']].map(([id, title]) => <button key={id} aria-pressed={groupBy === id} onClick={() => change({ group_by: id, all_time: '' })}>{title}</button>)}</div>{groupBy === 'accounts' ? <LedgerBalanceReport scopeId={scopeId} params={params} change={change}/> : groupBy === 'income' ? <LedgerIncomeReport scopeId={scopeId} params={params} change={change} projects={projects}/> : <LedgerExpenseReport scopeId={scopeId} params={params} change={change} projects={projects} groupBy={groupBy}/>}</>;
 }
 function LedgerBalanceReport({ scopeId, params, change }) {
   const filters = ledgerPeriodFilters(params, true);
@@ -26,7 +27,7 @@ function LedgerBalanceReport({ scopeId, params, change }) {
     {accounts.some((account) => account.balance_is_known === false) && <p className="ledger-notice">Остаток счетов с неподтверждённой начальной суммой не входит в общий остаток. Их проведённые доходы и расходы учитываются.</p>}
     <ReportChart title="Общие итоги" rows={summary} currency={currency}/>
     <div className="ledger-report-grid">{accounts.map((account) => <ReportChart key={account.id} title={`${account.title}${account.is_archived ? ' · Архив' : ''}`} rows={query.data.months.filter((row) => row.account_id === account.id)} currency={currency} color={account.color}/>)}</div>
-    <div className="ledger-table-scroll"><table className="ledger-table"><caption>Итоги по месяцам · {currency}</caption><thead><tr><th>Месяц</th><th>Остаток на конец периода</th><th>Доходы</th><th>Расходы</th><th>Переводы, нетто</th><th>Проценты</th><th>Корректировки</th></tr></thead><tbody>{reportSeries(summary).map((row) => <tr key={row.month}><th>{displayLedgerMonth(`${row.month}-01`)}</th>{reportMetrics.map(([key]) => <td key={key}>{formatMoney(row[key], currency)}</td>)}</tr>)}</tbody></table></div>
+    <div className="ledger-table-scroll"><table className="ledger-table"><caption>Итоги по месяцам · {currency}</caption><thead><tr><th>Месяц</th><th>Остаток на конец периода</th><th>Доходы</th><th>Расходы</th><th>Транзит, нетто</th><th>Переводы, нетто</th><th>Проценты</th><th>Корректировки</th></tr></thead><tbody>{reportSeries(summary).map((row) => <tr key={row.month}><th>{displayLedgerMonth(`${row.month}-01`)}</th>{reportMetrics.map(([key]) => <td key={key}>{formatMoney(row[key], currency)}</td>)}</tr>)}</tbody></table></div>
   </section>;
 }
 

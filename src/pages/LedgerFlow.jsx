@@ -122,6 +122,7 @@ function FlowMonthRow({ month, accounts, transactions, daily, asOf, forecast }) 
       <span className="ledger-income">Доходы <b>{formatMoney(total.income, account.currency)}</b></span>
       <span className="ledger-expense">Расходы <b>{formatMoney(total.expense, account.currency)}</b></span>
       <span>Итог доходов и расходов <b>{formatMoney(total.net, account.currency)}</b></span>
+      {(total.transit_income !== '0' || total.transit_expense !== '0') && <span>Транзит, нетто <b>{formatMoney(total.transit, account.currency)}</b></span>}
       {(total.received !== '0' || total.sent !== '0') && <span className="ledger-month-transfers" title={`Входящие: ${formatMoney(total.received, account.currency)}; исходящие: ${formatMoney(total.sent, account.currency)}`}>Переводы, нетто <b>{formatMoney(total.transfers, account.currency)}</b></span>}
       {(total.adjustment_in !== '0' || total.adjustment_out !== '0') && <span>Корректировки <b>{formatMoney(total.adjustments, account.currency)}</b></span>}
       {total.interest !== '0' && <span>Проценты <b>{formatMoney(total.interest, account.currency)}</b></span>}

@@ -1,0 +1,11 @@
+.ledger-income-form fieldset,.ledger-payroll-fields{display:grid;gap:10px;min-width:0}
+.ledger-income-form label,.ledger-payroll-fields label{display:grid;gap:4px;font-size:12px}
+.ledger-income-form input,.ledger-income-form select,.ledger-payroll-fields input,.ledger-payroll-fields select{min-width:0;width:100%;box-sizing:border-box}
+.ledger-income-form .ledger-check{display:flex;align-items:center}.ledger-income-form .ledger-check input{width:auto}
+.ledger-rule-row{display:grid;grid-template-columns:minmax(100px,1fr) minmax(160px,1.3fr) 80px 30px;gap:6px;margin:8px 0}
+.ledger-income-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin-top:14px}
+.ledger-income-grid article,.ledger-payroll-summary{padding:12px;border:1px solid #dce3ed;border-radius:6px;background:#f8fafc;font-size:12px}
+.ledger-income-grid header{display:flex;justify-content:space-between;align-items:center;gap:8px}.ledger-income-grid small{color:#64748b}
+.ledger-payroll-summary>div{display:grid;gap:5px;margin:8px 0}.ledger-payroll-fields small,.ledger-income-form small{display:block;color:#64748b}
+@media(max-width:680px){.ledger-rule-row{grid-template-columns:minmax(0,1fr) 80px 30px}.ledger-rule-row>input:first-child{grid-column:1/-1}}
+

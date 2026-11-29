@@ -25,7 +25,7 @@ export function ledgerMonthGroups(start, end, descending = true) {
 // Match the mode and calculation horizon returned with the daily balances.
 export function ledgerFlowMonthTotals(month, accounts, transactions, daily, asOf, forecast = false) {
   const rows = new Map(accounts.map(({ id }) => [id, {
-    income: 0n, expense: 0n, received: 0n, sent: 0n, adjustment_in: 0n, adjustment_out: 0n,
+    income: 0n, expense: 0n, transit_income: 0n, transit_expense: 0n, received: 0n, sent: 0n, adjustment_in: 0n, adjustment_out: 0n,
     interest: 0n, opening_minor: null, closing_minor: null, balance_date: null,
   }]));
   for (const transaction of transactions) {
@@ -38,7 +38,7 @@ export function ledgerFlowMonthTotals(month, accounts, transactions, daily, asOf
       const target = rows.get(transaction.target_account_id);
       if (target) target.received += amount;
     } else if (source && ['income', 'expense', 'adjustment_in', 'adjustment_out'].includes(transaction.kind)) {
-      source[transaction.kind] += amount;
+      source[transaction.transit_group_id ? 'transit_' + transaction.kind : transaction.kind] += amount;
     }
   }
   for (const [id, row] of rows) {
@@ -49,6 +49,7 @@ export function ledgerFlowMonthTotals(month, accounts, transactions, daily, asOf
     for (const day of days) row.interest += BigInt(day.interest_minor || '0');
     row.net = row.income - row.expense;
     row.transfers = row.received - row.sent;
+    row.transit = row.transit_income - row.transit_expense;
     row.adjustments = row.adjustment_in - row.adjustment_out;
     for (const [key, value] of Object.entries(row)) if (typeof value === 'bigint') row[key] = String(value);
   }
@@ -87,19 +88,19 @@ export function canMoveLedgerCard(transaction, side, destination, accounts) {
 
 export const reportMetrics = [
   ['closing_minor', 'Остаток', '#334155'], ['income', 'Доходы', '#248349'], ['expense', 'Расходы', '#b42318'],
-  ['transfers', 'Переводы, нетто', '#1670bc'], ['interest', 'Проценты', '#b87510'], ['adjustments', 'Корректировки', '#8a57a8'],
+  ['transit', 'Транзит, нетто', '#7474a3'], ['transfers', 'Переводы, нетто', '#1670bc'], ['interest', 'Проценты', '#b87510'], ['adjustments', 'Корректировки', '#8a57a8'],
 ];
 export function reportSeries(rows) {
-  return rows.map((row) => ({ ...row, expense: String(-BigInt(row.expense || '0')), transfers: String(BigInt(row.received || '0') - BigInt(row.sent || '0')), adjustments: String(BigInt(row.adjustment_in || '0') - BigInt(row.adjustment_out || '0')) }));
+  return rows.map((row) => ({ ...row, transit: String(BigInt(row.transit_income || '0') - BigInt(row.transit_expense || '0')), expense: String(-BigInt(row.expense || '0')), transfers: String(BigInt(row.received || '0') - BigInt(row.sent || '0')), adjustments: String(BigInt(row.adjustment_in || '0') - BigInt(row.adjustment_out || '0')) }));
 }
 export function summarizeLedgerReport(rows, accounts, currency) {
   const ids = new Set(accounts.filter((a) => !a.exclude_from_reports && a.currency === currency).map(({ id }) => id));
   const result = new Map();
   for (const row of rows) {
     if (!ids.has(row.account_id) || row.currency !== currency) continue;
-    if (!result.has(row.month)) result.set(row.month, { month: row.month, currency, closing_minor: null, income: '0', expense: '0', sent: '0', received: '0', interest: '0', adjustment_in: '0', adjustment_out: '0' });
+    if (!result.has(row.month)) result.set(row.month, { month: row.month, currency, closing_minor: null, income: '0', expense: '0', transit_income: '0', transit_expense: '0', sent: '0', received: '0', interest: '0', adjustment_in: '0', adjustment_out: '0' });
     const target = result.get(row.month);
-    for (const key of ['closing_minor', 'income', 'expense', 'sent', 'received', 'interest', 'adjustment_in', 'adjustment_out']) {
+    for (const key of ['closing_minor', 'income', 'expense', 'transit_income', 'transit_expense', 'sent', 'received', 'interest', 'adjustment_in', 'adjustment_out']) {
       if (row[key] != null) target[key] = String(BigInt(target[key] || '0') + BigInt(row[key]));
     }
   }

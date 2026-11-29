@@ -62,8 +62,8 @@ export function ledgerForm(type, data) {
 }
 export function ledgerPayload(type, form, original = null) {
   const existing = Boolean(original?.id);
-  const fields = type === 'account' ? ['title', 'type', 'opening_balance', 'balance_is_known', 'description', 'color', 'sort_order', 'is_archived', 'exclude_from_reports', 'interest_rate', 'interest_start_on', 'interest_end_on'] : type === 'category' ? ['title', 'parent_id', 'keywords_text', 'kind', 'color', 'sort_order', 'is_archived'] : ['title', 'amount', 'occurred_on', 'status', 'allocation_project_id', 'category_id', 'note_md', 'is_pinned'];
-  const normalize = (field, value) => field === 'keywords_text' ? JSON.stringify(parseCategoryKeywords(value)) : field === 'occurred_on' ? ledgerDate(value) : field === 'interest_rate' ? rateToBasisPoints(value) : ['amount', 'opening_balance'].includes(field) ? minorToDecimal(moneyToMinor(value || '0')) : ['parent_id', 'category_id', 'allocation_project_id', 'note_md', 'description', 'interest_start_on', 'interest_end_on'].includes(field) ? value || null : field === 'sort_order' ? Number(value) : field === 'title' ? String(value).trim() : value;
+  const fields = type === 'account' ? ['title', 'type', 'opening_balance', 'balance_is_known', 'description', 'color', 'sort_order', 'is_archived', 'exclude_from_reports', 'interest_rate', 'interest_start_on', 'interest_end_on'] : type === 'category' ? ['title', 'parent_id', 'keywords_text', 'kind', 'color', 'sort_order', 'is_archived'] : ['income_type_id', 'transit_group_id', 'title', 'amount', 'occurred_on', 'status', 'allocation_project_id', 'category_id', 'note_md', 'is_pinned'];
+  const normalize = (field, value) => field === 'keywords_text' ? JSON.stringify(parseCategoryKeywords(value)) : field === 'occurred_on' ? ledgerDate(value) : field === 'interest_rate' ? rateToBasisPoints(value) : ['amount', 'opening_balance'].includes(field) ? minorToDecimal(moneyToMinor(value || '0')) : ['income_type_id', 'transit_group_id', 'parent_id', 'category_id', 'allocation_project_id', 'note_md', 'description', 'interest_start_on', 'interest_end_on'].includes(field) ? value || null : field === 'sort_order' ? Number(value) : field === 'title' ? String(value).trim() : value;
   const result = {};
   for (const field of fields) {
     if (existing && normalize(field, form[field]) === normalize(field, original[field])) continue;
@@ -75,6 +75,7 @@ export function ledgerPayload(type, form, original = null) {
   else if (type === 'account') { result.project_id = form.project_id; result.currency = form.currency; }
   else if (type === 'category') result.project_id = form.project_id;
   else { result.kind = form.kind; result.account_id = form.account_id; result.target_account_id = form.kind === 'transfer' ? form.target_account_id : null; result.idempotency_key = form.idempotency_key; if (form.kind === 'transfer') result.category_id = null; }
+  if (type === 'transaction' && Object.hasOwn(form, 'payroll')) result.payroll = form.payroll;
   if (type === 'transaction' && existing && original.has_exploitation && form.cost_type !== original.cost_type) result.cost_type = form.cost_type;
   return result;
 }
