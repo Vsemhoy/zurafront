@@ -1,0 +1,27 @@
+[Unit]
+Description=Zuratax AI chat worker
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/zuratax/current/backend
+Environment=LARAVEL_STORAGE_PATH=/var/www/zuratax/shared/storage
+ExecStart=/usr/bin/php8.4 artisan queue:work chat --queue=chat --sleep=1 --tries=1 --timeout=900 --memory=256
+Restart=always
+RestartSec=5
+TimeoutStopSec=920
+KillMode=control-group
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/www/zuratax/shared/storage /var/www/zuratax/current/backend/bootstrap/cache
+MemoryMax=512M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

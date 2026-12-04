@@ -1,5 +1,6 @@
 export const moduleCatalog = {
   home: { label: 'Главная', path: '/', required: true },
+  chat: { label: 'БО · Чат', path: '/chat' },
   tasker: { label: 'Tasker', path: '/tasks' },
   planner: { label: 'Planner', path: '/plans', requires: ['tasker'] },
   calendar: { label: 'Календарь', path: '/planner', requires: ['tasker'] },

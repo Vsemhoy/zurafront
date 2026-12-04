@@ -25,7 +25,7 @@ test('scope-specific order excludes unknown and duplicate ids; service items sta
   assert.deepEqual(order.slice(-2), ['contractors', 'departments']);
   assert.ok(!order.includes('calendar'));
   assert.ok(!order.includes('unknown'));
-  assert.equal(visibleModuleOrder({})[1], 'tasker');
+  assert.equal(visibleModuleOrder({})[1], 'chat');
 });
 test('deep links are guarded by exact module path; attachments stay available', () => {
   assert.equal(moduleForPath('/tasks/123/edit'), 'tasker');

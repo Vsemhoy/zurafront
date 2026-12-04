@@ -24,6 +24,8 @@
     "@tabler/icons-react": "^3.46.0",
     "@tanstack/react-query": "^5.102.3",
     "i18next": "^26.4.0",
+    "katex": "^0.16.47",
+    "mermaid": "^12.4.1",
     "qrcode.react": "^4.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
@@ -31,7 +33,9 @@
     "react-markdown": "^10.1.0",
     "react-router-dom": "^7.18.2",
     "recharts": "^3.10.1",
+    "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

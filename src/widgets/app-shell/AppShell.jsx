@@ -1,10 +1,10 @@
 import { canManageScopeModules, moduleCatalog, moduleEnabled, moduleForPath, visibleModuleOrder } from '../../entities/scope/modules';
 import { ScopeModulesModal } from './ScopeModulesModal';
 import { AvatarImage } from '../../shared/ui/AvatarImage';
-import { IconAddressBook, IconBox, IconCoin, IconTool } from '@tabler/icons-react';
+import { IconAddressBook, IconBox, IconCoin, IconTool, IconMessageCircle } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { IconListDetails, IconMoon, IconFiles, IconActivity, IconBell, IconBook2, IconBrain, IconBriefcase2, IconBuildingFactory2, IconCalendarEvent, IconCalendarStats, IconChartBar, IconChecklist, IconChevronDown, IconFolder, IconHome, IconLogout, IconRoute, IconSearch, IconUser, IconUsers, IconX } from '@tabler/icons-react';
+import { IconListDetails, IconMoon, IconFiles, IconActivity, IconBook2, IconBrain, IconBriefcase2, IconBuildingFactory2, IconCalendarEvent, IconCalendarStats, IconChartBar, IconChecklist, IconChevronDown, IconFolder, IconHome, IconLogout, IconRoute, IconSearch, IconUser, IconUsers, IconX } from '@tabler/icons-react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../auth';
@@ -15,7 +15,6 @@ import { ScopeMenu } from './ScopeMenu';
 import { contractorApi } from '../../entities/contractor/api';
 import { darklogTheme } from '../../entities/darklog/model';
 import { Brand } from '../../shared/ui/Brand';
-import { LanguageMenu } from '../../shared/ui/LanguageMenu';
 import { useGuardedEditorAction } from '../../shared/ui/editorGuard';
 import './ModuleRail.css';
 import './AvatarMenu.css';
@@ -99,7 +98,7 @@ export function AppShell() {
         <button className="scope-pill" onClick={() => setScopeOpen(true)}><i/><span>{activeScope?.name ?? 'Скоуп не выбран'}</span><IconChevronDown size={16}/></button>
         {user?.acting_as && <div className="persona-chip"><IconUser size={15}/><span>От имени <strong>{user.acting_as.name}</strong></span><button title="Вернуться к себе" disabled={stopActing.isPending} onClick={() => stopActing.mutate()}><IconX size={14}/></button></div>}
         <form className="command-search" onSubmit={submitSearch}><IconSearch size={19}/><input ref={searchRef} value={headerSearch} onChange={(event) => setHeaderSearch(event.target.value)} placeholder={t('search')}/></form>
-        <div className="header-actions"><button className={`monitoring-trigger ${location.pathname === '/monitoring' ? 'active' : ''}`} aria-label="Мониторинг сервера" title="Мониторинг сервера" onClick={() => navigate('/monitoring')}><IconActivity /></button><button aria-label="Notifications"><IconBell /></button><LanguageMenu /><div className="avatar-menu-wrap"><button className="avatar" onClick={() => setAvatarOpen(!avatarOpen)} title={user?.name} aria-expanded={avatarOpen}>{user?.avatar ? <AvatarImage avatar={user.avatar} name={user.name}/> : user?.name.slice(0, 2).toUpperCase()}</button>{avatarOpen && <div className="avatar-menu"><header><strong>{user?.name}</strong><small>{user?.email ?? user?.identity ?? ''}</small></header><button className="avatar-menu__item" onClick={() => { setAvatarOpen(false); void logout(); }}><IconLogout size={16}/><span>Логаут</span></button></div>}</div></div>
+        <div className="header-actions"><button className={`monitoring-trigger ${location.pathname === '/monitoring' ? 'active' : ''}`} aria-label="Мониторинг сервера" title="Мониторинг сервера" onClick={() => navigate('/monitoring')}><IconActivity /></button>{moduleEnabled(activeScope, 'chat') && <button className={`chat-trigger ${currentModule === 'chat' ? 'active' : ''}`} aria-label="БО · Чат" title="БО · Чат" aria-current={currentModule === 'chat' ? 'page' : undefined} onClick={() => guardAction(() => navigate('/chat'))}><IconMessageCircle /></button>}<div className="avatar-menu-wrap"><button className="avatar" onClick={() => setAvatarOpen(!avatarOpen)} title={user?.name} aria-expanded={avatarOpen}>{user?.avatar ? <AvatarImage avatar={user.avatar} name={user.name}/> : user?.name.slice(0, 2).toUpperCase()}</button>{avatarOpen && <div className="avatar-menu"><header><strong>{user?.name}</strong><small>{user?.email ?? user?.identity ?? ''}</small></header><button className="avatar-menu__item" onClick={() => { setAvatarOpen(false); void logout(); }}><IconLogout size={16}/><span>Логаут</span></button></div>}</div></div>
       </header>
       {unavailable ? <main className="scope-module-unavailable"><h1>{moduleCatalog[currentModule].label} отключён</h1><p>Владелец отключил этот модуль в скоупе «{activeScope.name}». Данные сохранены.</p>{canManageModules && <button onClick={openModules}>Настроить модули</button>}<button onClick={() => navigate('/')}>На главную</button></main> : <Outlet key={`${activeScope?.id}:${JSON.stringify(activeScope?.modules?.enabled)}`} context={{ activeScope }}/>}
       {scopeOpen && <ScopeMenu scopes={scopes} active={activeScope} userId={user?.id} canManageModules={canManageModules} onModules={openModules} onSelect={selectScope} onAppearance={() => guardAction(() => { setScopeOpen(false); setAppearanceOpen(true); })} onClose={() => setScopeOpen(false)}/>}
