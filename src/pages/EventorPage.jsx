@@ -18,6 +18,8 @@ import './EventorPage.css';
 
 import { PhotoPanel, FileImage } from '../shared/ui/PhotoPanel';
 import { PrivateRecordLinks } from '../shared/ui/PrivateRecordLinks';
+import { EventReader, EventPreview, EventEditButton } from './EventReader';
+import { readOnDoubleClick } from '../entities/event/preview';
 import { EventDayStream } from './EventDayStream';
 import { loadEventView } from '../entities/event/days';
 import { eventMonthKey, readEventSearch, writeEventSearch } from '../entities/event/navigation';
@@ -55,9 +57,13 @@ export function EventorPage() {
     if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
   }, [searchParams, navigation, setSearchParams]);
   const selectedId = searchParams.get('event');
-  const setSelectedId = (id) => setSearchParams((current) => {
+  const editing = searchParams.get('edit') === '1';
+  const openEvent = (event, mode = 'read') => setSearchParams((current) => {
     const next = new URLSearchParams(current);
-    if (id) next.set('event', id); else next.delete('event');
+    if (event) next.set('event', event.id); else next.delete('event');
+    if (mode === 'edit') next.set('edit', '1'); else next.delete('edit');
+    if (event?.occurrence_id && mode === 'read') next.set('occurrence', event.occurrence_id);
+    else next.delete('occurrence');
     return next;
   });
   const [commentsId, setCommentsId] = useState(null);
@@ -122,13 +128,16 @@ export function EventorPage() {
         </MonthNavigation>}
         {loading && <div className="eventor-state">Загружаю события…</div>}
         {error && <div className="eventor-state eventor-error">{error.message}</div>}
-        {!loading && view === 'flow' && <EventFlow events={events} onOpen={setSelectedId} onComments={setCommentsId} hasMore={flow.hasNextPage} loadingMore={flow.isFetchingNextPage} loadMore={() => flow.fetchNextPage()}/>}
-        {!loading && view === 'calendar' && <EventCalendar month={month} events={events} onOpen={setSelectedId} onComments={setCommentsId} onCreate={openCreate} onMove={(event, day) => move.mutate({ event, day })}/>}
-        {!loading && view === 'days' && <EventDayStream month={month} events={events} descending={descending} onOpen={setSelectedId} onComments={setCommentsId} onCreate={openCreate}/>}
+        {!loading && view === 'flow' && <EventFlow events={events} onOpen={openEvent} onComments={setCommentsId} hasMore={flow.hasNextPage} loadingMore={flow.isFetchingNextPage} loadMore={() => flow.fetchNextPage()}/>}
+        {!loading && view === 'calendar' && <EventCalendar month={month} events={events} onOpen={openEvent} onComments={setCommentsId} onCreate={openCreate} onMove={(event, day) => move.mutate({ event, day })}/>}
+        {!loading && view === 'days' && <EventDayStream month={month} events={events} descending={descending} onOpen={openEvent} onComments={setCommentsId} onCreate={openCreate}/>}
       </section>
     </div>
-    {createOpen && <EventCreate scopeId={scopeId} types={types} catalog={catalog} defaults={structureDefaults(filters)} projects={eventProjects} people={peopleData.people ?? []} initialDate={createDate} onClose={() => setCreateOpen(false)} onCreated={(event) => { refresh(); setCreateOpen(false); setSelectedId(event.id); }}/>}
-    {selectedId && <><div className="event-backdrop" onClick={() => setSelectedId(null)}/><EventEditor key={selectedId} scopeId={scopeId} eventId={selectedId} catalog={catalog} types={types} projects={eventProjects} people={peopleData.people ?? []} onClose={() => setSelectedId(null)} onChanged={refresh} onComments={() => setCommentsId(selectedId)}/></>}
+    {createOpen && <EventCreate scopeId={scopeId} types={types} catalog={catalog} defaults={structureDefaults(filters)} projects={eventProjects} people={peopleData.people ?? []} initialDate={createDate} onClose={() => setCreateOpen(false)} onCreated={(event) => { refresh(); setCreateOpen(false); openEvent(event, 'edit'); }}/>}
+    {scopeId && selectedId && !editing && <EventReader key={selectedId} scopeId={scopeId} eventId={selectedId}
+      occurrence={events.find((event) => event.id === selectedId && event.occurrence_id === searchParams.get('occurrence'))}
+      catalog={catalog} onClose={() => openEvent(null)} onOpen={openEvent}/>}
+    {selectedId && editing && <><div className="event-backdrop" onClick={() => openEvent(null)}/><EventEditor key={selectedId} scopeId={scopeId} eventId={selectedId} catalog={catalog} types={types} projects={eventProjects} people={peopleData.people ?? []} onClose={() => openEvent(null)} onChanged={refresh} onComments={() => setCommentsId(selectedId)}/></>}
     {commentsId && <><div className="event-comments-backdrop" onClick={() => setCommentsId(null)}/><EventComments scopeId={scopeId} eventId={commentsId} onClose={() => setCommentsId(null)}/></>}
     {structureOpen && <ContentStructureManager scopeId={scopeId} module="eventor" catalog={catalog} onClose={() => setStructureOpen(false)}/>}
   </main>;
@@ -149,17 +158,19 @@ function EventFlow({ events, onOpen, onComments, hasMore, loadingMore, loadMore 
 
 function EventCard({ event, onOpen, onComments, compact = false }) {
   const [revealed, setRevealed] = useState(false);
-  return <article className={`event-card ${compact ? 'event-card--compact' : ''} ${event.is_pinned ? 'is-pinned' : ''} ${event.recurrence_frequency ? 'event-card--recurring' : ''}`} title={event.recurrence_frequency ? `${recurrenceLabel(event.recurrence_frequency)} · ${event.title} · Открыть всю серию` : event.title} style={{ '--event-color': event.type?.color || '#3975c6', '--event-bg': event.type?.background_color || '#fff' }} draggable={compact && !event.recurrence_frequency} onDragStart={(drag) => drag.dataTransfer.setData('application/x-zuratax-event', event.id)}>
-    <button className={`event-card-main ${event.is_blurred && !revealed ? 'is-blurred' : ''}`} onClick={() => event.is_blurred && !revealed ? setRevealed(true) : onOpen(event.id)}>
+  const hidden = event.is_blurred && !revealed;
+  if (hidden) return <article className="event-card event-card--hidden"><button onClick={() => setRevealed(true)}><IconEye size={14}/>Показать скрытое событие</button></article>;
+  return <article onDoubleClick={(click) => readOnDoubleClick(click, event, onOpen)} className={`event-card ${compact ? 'event-card--compact' : ''} ${event.is_pinned ? 'is-pinned' : ''} ${event.recurrence_frequency ? 'event-card--recurring' : ''}`} title={event.recurrence_frequency ? `${recurrenceLabel(event.recurrence_frequency)} · ${event.title} · Открыть всю серию` : event.title} style={{ '--event-color': event.type?.color || '#3975c6', '--event-bg': event.type?.background_color || '#fff' }} draggable={compact && !event.recurrence_frequency} onDragStart={(drag) => drag.dataTransfer.setData('application/x-zuratax-event', event.id)}>
+    <div className="event-card-main">
       {!compact && <time><strong>{eventDate(event)}</strong><small>{eventTime(event)}</small></time>}
       <span className="event-type-line"><i/>{event.type?.name || 'Без типа'}{event.is_pinned && <IconPin size={12}/>} {event.is_locked && <IconLock size={12}/>} {event.visibility === 'private' && <IconEyeOff size={12}/>}</span>
-      <strong>{event.title}</strong>
+      <button className="event-read-title" onClick={() => onOpen(event)}>{event.title}</button>
       {event.recurrence_frequency && <small className="event-repeat-label">↻ {recurrenceLabel(event.recurrence_frequency)}{event.recurrence_user && ` · ${event.recurrence_user.name}`}</small>}
       {!compact && event.meta?.cover_file_id && <FileImage scopeId={event.scope_id} fileId={event.meta.cover_file_id} alt={event.title} className="event-photo-cover"/>}
-      {!compact && <p>{excerpt(event.content)}</p>}
+      {!compact && <EventPreview event={event} onOpen={onOpen}/>}
       <footer>{event.project && <span><i style={{ background: event.project.color }}/>{event.project.key}</span>}{event.section && <span>{event.section.name}</span>}{event.category && <span><i style={{ background: event.category.color || '#8995a6' }}/>{event.category.name}</span>}{event.requester && <span><IconUser size={12}/>{event.requester.name}</span>}<b className={`importance importance--${event.importance}`}>{importanceMap[event.importance] || event.importance}</b></footer>
-      {event.is_blurred && !revealed && <em><IconEye size={14}/>Показать скрытое событие</em>}
-    </button>
+      <EventEditButton event={event} onOpen={onOpen} compact={compact}/>
+    </div>
     {event.comments_allowed && <button className="event-comment-trigger" title="Комментарии" onClick={() => onComments(event.id)}><IconMessageCircle size={15}/><small>{event.comments_count || ''}</small></button>}
   </article>;
 }
@@ -236,7 +247,6 @@ function EventResourceLinks({ icon: Icon, rows, onChange, label, photos = false 
 function Select({ label, value, onChange, empty, rows }) { const options = empty === 'Без типа' ? eventTypeOptions(rows, value) : { rows, value }; return <label>{label}<select value={options.value} onChange={onChange}><option value="">{empty}</option>{options.rows.map((row) => <option key={row.id} value={row.id}>{row.key ? `${row.key} · ${row.title}` : row.name}</option>)}</select></label>; }
 function Check({ label, checked, onChange }) { return <label><input type="checkbox" checked={Boolean(checked)} onChange={(event) => onChange(event.target.checked)}/>{label}</label>; }
 function normalizeEventPayload(form) { return { ...form, ...recurrencePayload(form), type_id: form.type_id || null, project_id: form.project_id || null, section_id: form.section_id || null, category_id: form.category_id || null, requester_id: form.requester_id || null, location: form.location || null }; }
-function excerpt(value) { const clean = (value || '').replace(/[#*_`>]/g, '').trim(); return clean.length > 220 ? `${clean.slice(0, 220)}…` : clean; }
 function eventMoment(event) { return new Date(event.occurrence_start || event.starts_at || event.occurred_at || event.created_at); }
 function eventDate(event) { const value = eventMoment(event); return value.toLocaleDateString([], { day: '2-digit', month: 'short', year: value.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined }); }
 function eventTime(event) { return event.is_all_day ? 'Весь день' : eventMoment(event).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }

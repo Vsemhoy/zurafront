@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { IconEye, IconLock, IconMessageCircle, IconPin, IconPlus } from '@tabler/icons-react';
-import MarkdownRenderer from '../shared/ui/MarkdownRenderer';
+import { EventPreview, EventEditButton } from './EventReader';
+import { readOnDoubleClick } from '../entities/event/preview';
 import { eventDayKey, eventDays } from '../entities/event/days';
 import { recurrenceLabel } from '../entities/event/recurrence';
 import './EventDayStream.css';
@@ -21,11 +22,11 @@ function DayCard({ event, onOpen, onComments }) {
   const [revealed, setRevealed] = useState(false);
   const hidden = event.is_blurred && !revealed;
   if (hidden) return <article className="event-day-card event-day-card--hidden"><button onClick={() => setRevealed(true)}><IconEye size={15}/>Показать скрытое событие</button></article>;
-  return <article className={`event-day-card ${event.recurrence_frequency ? 'is-recurring' : ''}`} style={{ '--day-color': event.section?.color || event.type?.color || '#8a98aa', '--day-bg': event.type?.background_color || '#fff' }} onDoubleClick={(click) => { if (!click.target.closest('a,button,input,textarea,select')) onOpen(event.id); }}>
+  return <article className={`event-day-card ${event.recurrence_frequency ? 'is-recurring' : ''}`} style={{ '--day-color': event.section?.color || event.type?.color || '#8a98aa', '--day-bg': event.type?.background_color || '#fff' }} onDoubleClick={(click) => readOnDoubleClick(click, event, onOpen)}>
     <header><span>{event.is_pinned && <IconPin size={12}/>} {event.is_locked && <IconLock size={12}/>} {event.is_all_day ? 'Весь день' : new Date(event.occurrence_start || event.starts_at || event.occurred_at || event.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.type?.name || 'Без типа'}</span>{event.comments_allowed && <button title="Комментарии" onClick={() => onComments(event.id)}><IconMessageCircle size={14}/>{event.comments_count || ''}</button>}</header>
-    <button className="event-day-title" onClick={() => onOpen(event.id)}>{event.title}</button>
+    <button className="event-day-title" onClick={() => onOpen(event)}>{event.title}</button>
     {event.recurrence_frequency && <small className="event-repeat-label">↻ {recurrenceLabel(event.recurrence_frequency)}</small>}
-    {event.content && <div className="event-day-body">{event.format === 'code' ? <pre><code>{event.content}</code></pre> : event.format === 'text' ? <p className="event-plain-text">{event.content}</p> : <MarkdownRenderer>{event.content}</MarkdownRenderer>}</div>}
-    <footer>{event.project && <span>{event.project.key}</span>}{event.section && <span>{event.section.name}</span>}{event.category && <span>{event.category.name}</span>}{(event.meta?.tags || []).map((tag) => <span key={tag.id}>#{tag.name}</span>)}{event.status !== 'published' && <span>{event.status === 'archived' ? 'Архив' : 'Черновик'}</span>}</footer>
+    <EventPreview event={event} onOpen={onOpen}/>
+    <footer>{event.project && <span>{event.project.key}</span>}{event.section && <span>{event.section.name}</span>}{event.category && <span>{event.category.name}</span>}{(event.meta?.tags || []).map((tag) => <span key={tag.id}>#{tag.name}</span>)}{event.status !== 'published' && <span>{event.status === 'archived' ? 'Архив' : 'Черновик'}</span>}<EventEditButton event={event} onOpen={onOpen}/></footer>
   </article>;
 }

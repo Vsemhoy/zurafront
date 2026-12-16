@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { IconMessageCircle, IconPlus, IconSend, IconPlayerStop, IconSettings, IconArrowLeft, IconPencil, IconArchive, IconArchiveOff, IconFolder, IconChevronRight, IconFolderSymlink, IconTrash } from '@tabler/icons-react';
+import { IconMessageCircle, IconPlus, IconCornerDownLeft, IconSend, IconPlayerStop, IconSettings, IconArrowLeft, IconPencil, IconArchive, IconArchiveOff, IconFolder, IconChevronRight, IconFolderSymlink, IconTrash } from '@tabler/icons-react';
 import { useWorkspace } from '../app/workspace';
 import { moduleEnabled } from '../entities/scope/modules';
 import { chatApi } from '../entities/chat/api';
@@ -76,7 +76,7 @@ function ChatWorkspace({ scope, topicId }) {
   const refresh = () => { void cache.invalidateQueries({ queryKey: ['chat-options', scope.id] }); void cache.invalidateQueries({ queryKey: ['chat-topics', scope.id] }); };
   const move = useMutation({ mutationFn: () => chatApi.updateTopic(scope.id, moving.id, { chat_group_id: destination }), onSuccess: (topic) => { setMoving(null); setError(''); refresh(); void cache.invalidateQueries({ queryKey: ['chat-topic', scope.id, topic.id] }); navigate(`/chat/${topic.id}?group=${topic.chat_group_id}${topic.is_archived ? '&archived=1' : ''}`); }, onError: (e) => setError(e.message) });
   const create = useMutation({ mutationFn: (targetGroup) => chatApi.createTopic(scope.id, targetGroup || selectedGroup?.id || options.data.groups.find((group) => group.is_inbox).id),
-    onSuccess: (topic) => { refresh(); navigate(`/chat/${topic.id}`); }, onError: (e) => setError(e.message) });
+    onSuccess: (topic) => { setEditing(null); setMoving(null); setError(''); refresh(); navigate(`/chat/${topic.id}?group=${topic.chat_group_id}`); }, onError: (e) => setError(e.message) });
   const editor = editing || (params.get('new_group') === '1' ? {} : null);
   const closeEditor = () => { setEditing(null); if (params.has('new_group')) { const next = new URLSearchParams(params); next.delete('new_group'); setParams(next, { replace: true }); } };
   return <main className={`chat-layout ${topicId ? 'chat-layout--conversation' : ''}`}>
@@ -117,8 +117,8 @@ function ChatGroupBranch({ scope, group, archived, topicId, selected, onCreate, 
   return <section className="chat-tree-branch">
     <div className="chat-tree-heading">
       <button className="chat-tree-toggle" aria-expanded={open} aria-controls={`chat-group-${group.id}`} title={title} onClick={() => { const next = !open; setOpen(next); try { localStorage.setItem(storageKey, next ? 'open' : 'closed'); } catch { /* Storage may be unavailable. */ } }}><IconChevronRight size={13} className={open ? 'is-open' : ''}/><IconFolder size={16}/><span>{title}</span></button>
-      <button className="chat-tree-action" title={`Новый диалог: ${title}`} aria-label={`Новый диалог: ${title}`} disabled={creating} onClick={onCreate}><IconPlus size={14}/></button>
       <button className="chat-tree-action" title={`Настройки: ${title}`} aria-label={`Настройки: ${title}`} onClick={onEdit}><IconSettings size={14}/></button>
+      <button className="chat-tree-action chat-tree-create" title={`Новый диалог: ${title}`} aria-label={`Новый диалог: ${title}`} disabled={creating} onClick={onCreate}><IconPlus size={17}/></button>
     </div>
     <div id={`chat-group-${group.id}`} className="chat-tree-topics" hidden={!open}>
       {topics.isPending && <p className="chat-hint">Загрузка…</p>}
@@ -269,7 +269,6 @@ function Conversation({ scope, topicId, options, refresh }) {
       {active ? <button className="chat-stop" disabled={stop.isPending} onClick={() => stop.mutate()}><IconPlayerStop size={16}/> Остановить ответ</button>
         : ['failed', 'cancelled'].includes(last?.status) && !topic.is_archived && last.id >= topic.context_start_id && <button disabled={retry.isPending} onClick={() => retry.mutate()}>Повторить ответ</button>}
       <ChatComposer key={topicId} onSend={send} disabled={!!active || topic.is_archived || !options.configured} storageKey={draftKey(scope, topicId)}/>
-      <small className="chat-hint">{options.groups.find((group) => group.id === topic.chat_group_id)?.web_enabled ? 'Интернет включён. ' : 'Интернет отключён. '}{options.groups.find((group) => group.id === topic.chat_group_id)?.http_rules?.length ? 'HTTP включён для адресов группы. Остановка ответа не отменяет уже отправленный POST. ' : 'HTTP можно включить в настройках группы. '}Данные Zuratax доступны только для чтения, в пределах прав и настроек группы.</small>
     </footer>
   </>;
 }
@@ -285,7 +284,31 @@ function ChatComposer({ onSend, disabled, placeholder = 'Напишите соо
     catch (e) { setError(e.message); }
     finally { setPending(false); }
   };
-  return <form className="chat-composer" onSubmit={submit}><textarea aria-label="Сообщение" maxLength={4000} rows={2} value={text} placeholder={placeholder} disabled={pending} onChange={(e) => { setText(e.target.value); sessionStorage.setItem(storageKey, e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}/><div><small>{text.length} / 4000 · Enter — отправить · Shift+Enter — перенос</small><button title="Отправить" type="submit" disabled={disabled || pending || !text.trim()}><IconSend size={17}/><span>{pending ? 'Отправляю…' : 'Отправить'}</span></button></div>{error && <p role="alert">{error}</p>}</form>;
+  const input = useRef(null);
+  const updateDraft = (value) => {
+    setText(value);
+    sessionStorage.setItem(storageKey, value);
+  };
+  const insertLine = () => {
+    const field = input.current;
+    field.focus({ preventScroll: true });
+    if (field.value.length >= field.maxLength && field.selectionStart === field.selectionEnd) return;
+    field.setRangeText('\n', field.selectionStart, field.selectionEnd, 'end');
+    updateDraft(field.value);
+    if (field.selectionEnd === field.value.length) field.scrollTop = field.scrollHeight;
+  };
+  return <form className="chat-composer" onSubmit={submit}>
+    <textarea ref={input} aria-label="Сообщение" maxLength={4000} rows={2} value={text} placeholder={placeholder}
+      disabled={pending} onChange={(e) => updateDraft(e.target.value)}
+      onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}/>
+    <div>
+      <small>{text.length} / 4000<span> · Enter — отправить · Shift+Enter — перенос</span></small>
+      <button className="chat-newline" type="button" title="Перенос строки" aria-label="Перенос строки"
+        disabled={pending} onMouseDown={(event) => event.preventDefault()} onClick={insertLine}><IconCornerDownLeft size={17}/></button>
+      <button title="Отправить" aria-label="Отправить" type="submit" disabled={disabled || pending || !text.trim()}><IconSend size={17}/><span>{pending ? 'Отправляю…' : 'Отправить'}</span></button>
+    </div>
+    {error && <p role="alert">{error}</p>}
+  </form>;
 }
 
 

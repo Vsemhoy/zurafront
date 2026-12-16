@@ -78,8 +78,7 @@
         padding-left: 44px;
     }
 
-    .app-shell > .app-header,
-    .app-shell > .status-bar {
+    .app-shell > .app-header {
         left: 44px;
     }
 
@@ -111,50 +110,98 @@
     }
 }
 
-@media (max-width: 680px) {
-    .module-rail > .module-rail-brand { display: none; }
-    .app-shell > .module-rail {
-        justify-content: flex-start;
-        overflow-x: auto;
-        overflow-y: hidden;
-        height: calc(68px + env(safe-area-inset-bottom, 0px));
-        padding: 7px max(10px, env(safe-area-inset-right, 0px)) calc(7px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
-        scroll-padding-inline: 10px;
-    }
-
-    .app-shell > .module-rail > a {
-        width: 44px;
-        height: 44px;
-    }
-
-    .app-shell:has(> .module-rail) {
-        padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
-    }
-
-    .module-rail > a.active::before {
-        inset: auto auto -7px 50%;
-        width: 20px;
-        height: 3px;
-        transform: translateX(-50%);
-        border-radius: 3px 3px 0 0;
-        background: var(--module-color);
-    }
-
-    .module-rail > a.active::after {
-        display: none;
-    }
+.module-rail > a.module-people {
+    margin-top: auto;
+    border-top: 1px solid #dce3ec;
+    border-radius: 0;
+    padding-top: 14px;
+    min-height: 48px;
 }
 
-.module-rail > a.module-people{margin-top:auto;border-top:1px solid #dce3ec;border-radius:0;padding-top:14px;min-height:48px;flex-shrink:0}@media(max-width:680px){.module-rail > a.module-people{margin-top:0;margin-left:12px;border-top:0;border-left:1px solid #dce3ec;padding-top:0;padding-left:12px;min-height:0}}
+.module-menu-list {
+    display: grid;
+    gap: 3px;
+    padding: 0 0 env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
 
-/* Landscape phones can exceed the narrow-screen breakpoint. */
+.module-menu-list a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 7px 12px;
+    border-radius: 6px;
+    color: #34435a;
+    text-decoration: none;
+    font-size: 14px;
+}
+.module-menu-list svg { color: var(--module-color); flex: none; }
+.module-menu-list a.active, .module-menu-list a:hover {
+    background: var(--module-tint);
+    color: var(--module-color);
+}
+.module-menu-list a.active { font-weight: 600; }
+.module-menu-list .module-people { margin-top: 8px; border-top: 1px solid #dce3ec; }
+
+.module-menu-edge {
+    position: fixed;
+    z-index: 23;
+    inset: var(--app-header-height) auto 0 0;
+    width: 14px;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    touch-action: pan-y;
+}
+.module-menu-edge::after {
+    content: '';
+    display: block;
+    width: 3px;
+    height: 42px;
+    margin-left: 3px;
+    background: #7889a380;
+    border-radius: 4px;
+}
+.app-header .module-menu-toggle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 40px;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+}
+
 @media (max-width: 680px), (orientation: landscape) and (hover: none) and (pointer: coarse) {
-    .app-shell:has(> .module-rail) {
-        padding-top: 0;
+    .app-shell, .app-shell:has(> .module-rail) {
+        padding: 0 0 env(safe-area-inset-bottom, 0px);
     }
-
+    .app-shell > .module-rail { display: none; }
     .app-shell > .app-header {
         position: relative;
         inset: auto;
+        gap: 5px;
+        padding-inline: max(5px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px));
     }
+    .app-header .scope-pill { min-width: 0; }
+    .app-header .scope-pill span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .app-header .scope-pill svg { flex: none; }
+    .app-header .header-actions { gap: 2px; }
+    .app-header .command-search { min-width: 0; }
+}
+
+.header-actions .monitoring-trigger { position: relative; }
+.header-actions .monitoring-trigger::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #08b984;
+    box-shadow: 0 0 0 1px white;
+    pointer-events: none;
 }
