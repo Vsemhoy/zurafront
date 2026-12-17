@@ -57,10 +57,22 @@ export function EventorPage() {
     if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
   }, [searchParams, navigation, setSearchParams]);
   const selectedId = searchParams.get('event');
-  const editing = searchParams.get('edit') === '1';
+  const selected = useQuery({
+    queryKey: ['event', scopeId, selectedId],
+    queryFn: () => eventApi.get(scopeId, selectedId),
+    enabled: Boolean(scopeId && selectedId),
+    retry: false,
+  });
+  const editing = searchParams.get('edit') === '1' && selected.data?.can_edit && !selected.error;
   const openEvent = (event, mode = 'read') => setSearchParams((current) => {
     const next = new URLSearchParams(current);
-    if (event) next.set('event', event.id); else next.delete('event');
+    if (event) {
+      next.set('event', event.id);
+      next.set('scope', scopeId);
+    } else {
+      next.delete('event');
+      next.delete('scope');
+    }
     if (mode === 'edit') next.set('edit', '1'); else next.delete('edit');
     if (event?.occurrence_id && mode === 'read') next.set('occurrence', event.occurrence_id);
     else next.delete('occurrence');
@@ -134,10 +146,10 @@ export function EventorPage() {
       </section>
     </div>
     {createOpen && <EventCreate scopeId={scopeId} types={types} catalog={catalog} defaults={structureDefaults(filters)} projects={eventProjects} people={peopleData.people ?? []} initialDate={createDate} onClose={() => setCreateOpen(false)} onCreated={(event) => { refresh(); setCreateOpen(false); openEvent(event, 'edit'); }}/>}
-    {scopeId && selectedId && !editing && <EventReader key={selectedId} scopeId={scopeId} eventId={selectedId}
+    {scopeId && selectedId && !editing && <EventReader key={selectedId} scopeId={scopeId} query={selected}
       occurrence={events.find((event) => event.id === selectedId && event.occurrence_id === searchParams.get('occurrence'))}
       catalog={catalog} onClose={() => openEvent(null)} onOpen={openEvent}/>}
-    {selectedId && editing && <><div className="event-backdrop" onClick={() => openEvent(null)}/><EventEditor key={selectedId} scopeId={scopeId} eventId={selectedId} catalog={catalog} types={types} projects={eventProjects} people={peopleData.people ?? []} onClose={() => openEvent(null)} onChanged={refresh} onComments={() => setCommentsId(selectedId)}/></>}
+    {selectedId && editing && <><div className="event-backdrop" onClick={() => openEvent(null)}/><EventEditor key={selectedId} scopeId={scopeId} event={selected.data} catalog={catalog} types={types} projects={eventProjects} people={peopleData.people ?? []} onClose={() => openEvent(null)} onChanged={refresh} onComments={() => setCommentsId(selectedId)}/></>}
     {commentsId && <><div className="event-comments-backdrop" onClick={() => setCommentsId(null)}/><EventComments scopeId={scopeId} eventId={commentsId} onClose={() => setCommentsId(null)}/></>}
     {structureOpen && <ContentStructureManager scopeId={scopeId} module="eventor" catalog={catalog} onClose={() => setStructureOpen(false)}/>}
   </main>;
@@ -160,7 +172,7 @@ function EventCard({ event, onOpen, onComments, compact = false }) {
   const [revealed, setRevealed] = useState(false);
   const hidden = event.is_blurred && !revealed;
   if (hidden) return <article className="event-card event-card--hidden"><button onClick={() => setRevealed(true)}><IconEye size={14}/>Показать скрытое событие</button></article>;
-  return <article onDoubleClick={(click) => readOnDoubleClick(click, event, onOpen)} className={`event-card ${compact ? 'event-card--compact' : ''} ${event.is_pinned ? 'is-pinned' : ''} ${event.recurrence_frequency ? 'event-card--recurring' : ''}`} title={event.recurrence_frequency ? `${recurrenceLabel(event.recurrence_frequency)} · ${event.title} · Открыть всю серию` : event.title} style={{ '--event-color': event.type?.color || '#3975c6', '--event-bg': event.type?.background_color || '#fff' }} draggable={compact && !event.recurrence_frequency} onDragStart={(drag) => drag.dataTransfer.setData('application/x-zuratax-event', event.id)}>
+  return <article onDoubleClick={(click) => readOnDoubleClick(click, event, onOpen)} className={`event-card ${compact ? 'event-card--compact' : ''} ${event.is_pinned ? 'is-pinned' : ''} ${event.recurrence_frequency ? 'event-card--recurring' : ''}`} title={event.recurrence_frequency ? `${recurrenceLabel(event.recurrence_frequency)} · ${event.title} · Открыть всю серию` : event.title} style={{ '--event-color': event.type?.color || '#3975c6', '--event-bg': event.type?.background_color || '#fff' }} draggable={compact && event.can_edit && !event.recurrence_frequency} onDragStart={(drag) => drag.dataTransfer.setData('application/x-zuratax-event', event.id)}>
     <div className="event-card-main">
       {!compact && <time><strong>{eventDate(event)}</strong><small>{eventTime(event)}</small></time>}
       <span className="event-type-line"><i/>{event.type?.name || 'Без типа'}{event.is_pinned && <IconPin size={12}/>} {event.is_locked && <IconLock size={12}/>} {event.visibility === 'private' && <IconEyeOff size={12}/>}</span>
@@ -182,7 +194,7 @@ function MonthNavigation({ month, setMonth, onToday, children }) {
 function EventCalendar({ month, events, onOpen, onComments, onCreate, onMove }) {
   const days = calendarDays(month);
   const byDay = useMemo(() => { const map = {}; events.forEach((event) => { const key = dateKey(eventMoment(event)); (map[key] ||= []).push(event); }); return map; }, [events]);
-  return <><div className="event-weekdays">{['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day) => <strong key={day}>{day}</strong>)}</div><section className="event-calendar">{days.map((day) => { const key = dateKey(day); return <div key={key} data-event-day={key} className={`${day.getMonth() !== month.getMonth() ? 'muted' : ''} ${key === dateKey(new Date()) ? 'today' : ''}`} onDoubleClick={(click) => { if (!click.target.closest('.event-card')) onCreate(key); }} onDragOver={(drag) => drag.preventDefault()} onDrop={(drop) => { drop.preventDefault(); const id = drop.dataTransfer.getData('application/x-zuratax-event'); const event = events.find((item) => item.id === id); if (event && !event.recurrence_frequency) onMove(event, key); }}><header><span>{day.getDate()}</span>{day.getDate() === 1 && <small>{day.toLocaleDateString([], { month: 'short' })}</small>}</header><section>{(byDay[key] ?? []).map((event) => <EventCard key={event.occurrence_id || event.id} compact event={event} onOpen={onOpen} onComments={onComments}/>)}</section></div>; })}</section></>;
+  return <><div className="event-weekdays">{['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day) => <strong key={day}>{day}</strong>)}</div><section className="event-calendar">{days.map((day) => { const key = dateKey(day); return <div key={key} data-event-day={key} className={`${day.getMonth() !== month.getMonth() ? 'muted' : ''} ${key === dateKey(new Date()) ? 'today' : ''}`} onDoubleClick={(click) => { if (!click.target.closest('.event-card')) onCreate(key); }} onDragOver={(drag) => drag.preventDefault()} onDrop={(drop) => { drop.preventDefault(); const id = drop.dataTransfer.getData('application/x-zuratax-event'); const event = events.find((item) => item.id === id); if (event?.can_edit && !event.recurrence_frequency) onMove(event, key); }}><header><span>{day.getDate()}</span>{day.getDate() === 1 && <small>{day.toLocaleDateString([], { month: 'short' })}</small>}</header><section>{(byDay[key] ?? []).map((event) => <EventCard key={event.occurrence_id || event.id} compact event={event} onOpen={onOpen} onComments={onComments}/>)}</section></div>; })}</section></>;
 }
 
 function EventCreate({ scopeId, types, projects, people, initialDate, catalog, defaults, onClose, onCreated }) {
@@ -203,28 +215,26 @@ function EventCreate({ scopeId, types, projects, people, initialDate, catalog, d
   </form></div>;
 }
 
-function EventEditor({ scopeId, eventId, types, projects, people, catalog, onClose, onChanged, onComments }) {
+function EventEditor({ scopeId, event, types, projects, people, catalog, onClose, onChanged, onComments }) {
   const queryClient = useQueryClient();
+  const eventId = event.id;
   const key = ['event', scopeId, eventId];
   const [tab, setTab] = useState('editor');
-  const { data: event, isLoading, error } = useQuery({ queryKey: key, queryFn: () => eventApi.get(scopeId, eventId) });
   const save = useMutation({ mutationFn: (payload) => eventApi.update(scopeId, eventId, payload), onSuccess: (updated) => { queryClient.setQueryData(key, updated); onChanged(); } });
   const remove = useMutation({ mutationFn: () => eventApi.remove(scopeId, eventId), onSuccess: () => { onChanged(); onClose(); } });
-  if (isLoading) return <aside className="event-editor"><div className="eventor-state">Загружаю…</div></aside>;
-  if (error) return <aside className="event-editor eventor-error">{error.message}</aside>;
   const local = (patch) => queryClient.setQueryData(key, { ...event, ...patch });
   const change = (keyName, value) => { local({ [keyName]: value }); save.mutate({ [keyName]: value }); };
   const tabs = [['editor', 'Редактор'], ['settings', 'Настройки'], ['links', 'Связи'], ['recurrence', 'Повторение'], ['attachments', 'Вложения'], ['photos', 'Фотографии']];
-  return <aside className="event-editor"><header><AttachmentsButton scopeId={scopeId} type="event" id={eventId}/><span><IconCalendarEvent size={18}/>Событие</span><div>{event.comments_allowed && <button onClick={onComments}><IconMessageCircle size={17}/>{event.comments_count || ''}</button>}<button onClick={onClose}><IconX size={19}/></button></div></header><input className="event-title" value={event.title} disabled={event.is_locked} onChange={(input) => local({ title: input.target.value })} onBlur={(input) => save.mutate({ title: input.target.value })}/><nav className="event-editor-tabs">{tabs.map(([value, label]) => <button key={value} className={tab === value ? 'active' : ''} onClick={() => setTab(value)}>{label}</button>)}</nav>{event.is_locked && <p className="event-locked"><IconLock size={15}/>Событие заблокировано от правок.</p>}
+  return <aside className="event-editor"><header><AttachmentsButton scopeId={scopeId} type="event" id={eventId}/><span><IconCalendarEvent size={18}/>Событие</span><div>{event.comments_allowed && <button onClick={onComments}><IconMessageCircle size={17}/>{event.comments_count || ''}</button>}<button onClick={onClose}><IconX size={19}/></button></div></header><input className="event-title" value={event.title} onChange={(input) => local({ title: input.target.value })} onBlur={(input) => save.mutate({ title: input.target.value })}/><nav className="event-editor-tabs">{tabs.map(([value, label]) => <button key={value} className={tab === value ? 'active' : ''} onClick={() => setTab(value)}>{label}</button>)}</nav>{event.is_locked && <p className="event-locked"><IconLock size={15}/>Редактирование доступно только автору и владельцу скоупа.</p>}
     {tab === 'editor' && <Suspense fallback={<div className="eventor-state">Загружаю Markdown…</div>}><MarkdownEditor variant="full" toolbarOpen hideToolbarTrigger value={event.content || ''} placeholder="Описание, наблюдения и материалы…" onSave={(content) => save.mutate({ content })}/></Suspense>}
-    {tab === 'settings' && <StructureFields value={event} catalog={catalog} disabled={save.isPending || event.is_locked} onChange={(patch) => save.mutate(patch)}/>}
-    {tab === 'settings' && <div className="event-editor-settings"><Select label="Проект" value={event.project_id || ''} onChange={(input) => change('project_id', input.target.value || null)} empty="Без проекта" rows={projects}/><Select label="Тип" value={event.type_id || ''} onChange={(input) => change('type_id', input.target.value || null)} empty="Без типа" rows={types}/><Select label="Заявитель" value={event.requester_id || ''} onChange={(input) => change('requester_id', input.target.value || null)} empty="Не указан" rows={people}/><label>Важность<select value={event.importance} onChange={(input) => change('importance', input.target.value)}>{importanceOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Начало<input type="datetime-local" defaultValue={localDateTime(event.starts_at)} onBlur={(input) => save.mutate({ starts_at: input.target.value ? new Date(input.target.value).toISOString() : null })}/></label><label>Окончание<input type="datetime-local" defaultValue={localDateTime(event.ends_at)} onBlur={(input) => save.mutate({ ends_at: input.target.value ? new Date(input.target.value).toISOString() : null })}/></label><label>Место<input defaultValue={event.location || ''} onBlur={(input) => save.mutate({ location: input.target.value || null })}/></label><label>Видимость<select value={event.visibility} onChange={(input) => change('visibility', input.target.value)}><option value="private">Только автор</option><option value="scope">Коллеги</option><option value="public">Все</option></select></label><div className="event-flags"><Check label="Закрепить" checked={event.is_pinned} onChange={(value) => change('is_pinned', value)}/><Check label="Размыть содержимое" checked={event.is_blurred} onChange={(value) => change('is_blurred', value)}/><Check label="Заблокировать правки" checked={event.is_locked} onChange={(value) => change('is_locked', value)}/><Check label="Комментарии" checked={event.comments_enabled ?? event.project?.event_comments_enabled ?? true} onChange={(value) => change('comments_enabled', value)}/></div></div>}
+    {tab === 'settings' && <StructureFields value={event} catalog={catalog} disabled={save.isPending} onChange={(patch) => save.mutate(patch)}/>}
+    {tab === 'settings' && <div className="event-editor-settings"><Select label="Проект" value={event.project_id || ''} onChange={(input) => change('project_id', input.target.value || null)} empty="Без проекта" rows={projects}/><Select label="Тип" value={event.type_id || ''} onChange={(input) => change('type_id', input.target.value || null)} empty="Без типа" rows={types}/><Select label="Заявитель" value={event.requester_id || ''} onChange={(input) => change('requester_id', input.target.value || null)} empty="Не указан" rows={people}/><label>Важность<select value={event.importance} onChange={(input) => change('importance', input.target.value)}>{importanceOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Начало<input type="datetime-local" defaultValue={localDateTime(event.starts_at)} onBlur={(input) => save.mutate({ starts_at: input.target.value ? new Date(input.target.value).toISOString() : null })}/></label><label>Окончание<input type="datetime-local" defaultValue={localDateTime(event.ends_at)} onBlur={(input) => save.mutate({ ends_at: input.target.value ? new Date(input.target.value).toISOString() : null })}/></label><label>Место<input defaultValue={event.location || ''} onBlur={(input) => save.mutate({ location: input.target.value || null })}/></label><label>Видимость<select disabled={!event.can_manage} value={event.visibility} onChange={(input) => change('visibility', input.target.value)}><option value="private">Только автор</option><option value="scope">Коллеги</option><option value="public">Все</option></select></label><div className="event-flags"><Check label="Закрепить" checked={event.is_pinned} onChange={(value) => change('is_pinned', value)}/><Check label="Размыть содержимое" checked={event.is_blurred} onChange={(value) => change('is_blurred', value)}/>{event.can_manage && <Check label="Заблокировать правки" checked={event.is_locked} onChange={(value) => change('is_locked', value)}/>}<Check label="Комментарии" checked={event.comments_enabled ?? event.project?.event_comments_enabled ?? true} onChange={(value) => change('comments_enabled', value)}/></div></div>}
     {tab === 'recurrence' && <EventRecurrenceEditor key={event.id} event={event} people={people} pending={save.isPending} error={save.error} onSave={(payload) => save.mutateAsync(payload)}/>}
     {tab === 'links' && <><EventImportedLinks scopeId={scopeId} event={event}/><PrivateRecordLinks type="event" scopeId={scopeId} record={{ ...event, can_write: false }}/></>}
     {tab === 'attachments' && <><FilePanel scopeId={scopeId} subjectType="event" subjectId={eventId}/>{Boolean(event.attachments?.length) && <EventResourceLinks icon={IconPaperclip} rows={event.attachments} onChange={(rows) => change('attachments', rows)} label="вложение"/>}</>}
     {tab === 'photos' && <><PhotoPanel scopeId={scopeId} type="event" id={eventId} feature featuredId={event.meta?.cover_file_id} onChanged={async () => { await queryClient.invalidateQueries({ queryKey: key }); onChanged(); }}/>{Boolean(event.photos?.length) && <EventResourceLinks icon={IconPhoto} rows={event.photos} onChange={(rows) => change('photos', rows)} label="фотографию" photos/>}</>}
     {(save.error || remove.error) && <p className="eventor-error">{save.error?.message || remove.error?.message}</p>}
-    <footer className="event-editor-footer"><button className="event-delete" onClick={() => window.confirm(`Удалить событие «${event.title}»?`) && remove.mutate()}><IconTrash size={15}/>Удалить</button><small>{save.isPending ? 'Сохраняю…' : save.isSuccess ? 'Сохранено' : 'Изменения сохраняются по полям'}</small></footer>
+    <footer className="event-editor-footer">{event.can_manage && <button className="event-delete" onClick={() => window.confirm(`Удалить событие «${event.title}»?`) && remove.mutate()}><IconTrash size={15}/>Удалить</button>}<small>{save.isPending ? 'Сохраняю…' : save.isSuccess ? 'Сохранено' : 'Изменения сохраняются по полям'}</small></footer>
   </aside>;
 }
 

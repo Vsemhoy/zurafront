@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { eventHref } from '../../entities/event/navigation';
 import { Link } from 'react-router-dom';
 import { entityLinkApi } from '../../entities/link/api';
 import { useAuth } from '../../auth';
@@ -7,7 +8,7 @@ import { apiRequest } from '../../api';
 
 const types = { fact: 'Факт', contact: 'Контакт', project: 'Проект', task: 'Задача', event: 'Событие', book: 'Книга', book_page: 'Страница' };
 function href(type, item, scopeId) {
-  return { fact: `/factor/${scopeId}/${item.id}`, contact: `/contacts/${scopeId}/${item.id}`, project: `/projects?project=${item.id}`, task: `/tasks/${item.id}/edit`, event: `/events?event=${item.id}`, book: `/books/${item.id}`, book_page: `/books/${item.book_id}/pages/${item.id}` }[type];
+  return { fact: `/factor/${scopeId}/${item.id}`, contact: `/contacts/${scopeId}/${item.id}`, project: `/projects?project=${item.id}`, task: `/tasks/${item.id}/edit`, event: eventHref(scopeId, item.id), book: `/books/${item.id}`, book_page: `/books/${item.book_id}/pages/${item.id}` }[type];
 }
 
 export function PrivateRecordLinks({ type, record, scopeId, allowedTypes = Object.keys(types) }) {

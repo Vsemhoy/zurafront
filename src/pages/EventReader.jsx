@@ -2,8 +2,7 @@ import { Children, memo, useMemo, useState } from 'react';
 import { Modal } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconCalendar, IconCheck, IconChevronUp, IconEdit, IconFolder, IconLink, IconLock } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
-import { eventApi } from '../entities/event/api';
+import { eventHref } from '../entities/event/navigation';
 import { eventPreview } from '../entities/event/preview';
 import MarkdownRenderer from '../shared/ui/MarkdownRenderer';
 import { ImagePreview } from '../shared/ui/ImagePreview';
@@ -39,25 +38,23 @@ export function EventPreview({ event, onOpen }) {
 }
 
 export function EventEditButton({ event, onOpen, compact = false }) {
+  if (!event.can_edit) return null;
   const label = event.recurrence_frequency ? 'Редактировать серию' : 'Редактировать';
   return <button className="event-edit-action" title={label} aria-label={label}
     onClick={() => onOpen(event, 'edit')}><IconEdit size={14}/>{!compact && label}</button>;
 }
 
-export function EventReader({ scopeId, eventId, occurrence, catalog, onClose, onOpen }) {
+export function EventReader({ scopeId, query, occurrence, catalog, onClose, onOpen }) {
   const mobile = useMediaQuery('(max-width: 768px)');
   const [copyStatus, setCopyStatus] = useState('');
-  const { data: event, error, isPending } = useQuery({
-    queryKey: ['event', scopeId, eventId],
-    queryFn: () => eventApi.get(scopeId, eventId),
-    retry: false,
-  });
+  const { data: event, error, isPending } = query;
   const section = catalog.sections?.find((row) => row.id === event?.section_id);
   const category = catalog.categories?.find((row) => row.id === event?.category_id);
   const date = occurrence?.occurrence_start || event?.starts_at || event?.occurred_at || event?.created_at;
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      const link = eventHref(scopeId, event.id, new URLSearchParams(window.location.search));
+      await navigator.clipboard.writeText(new URL(link, window.location.origin).href);
       setCopyStatus('Ссылка скопирована');
     } catch { setCopyStatus('Не удалось скопировать ссылку'); }
   };

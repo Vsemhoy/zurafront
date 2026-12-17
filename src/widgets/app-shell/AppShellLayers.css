@@ -1,6 +1,7 @@
 /* Content menus use layers up to 20; full-screen backdrops start at 30.
    Keep shell chrome between them so every drawer covers and blurs the header.
    Do not filter the shell itself: that would also affect its fixed drawers. */
+.app-shell > .module-menu-edge { z-index: 23; }
 .app-shell > .app-header { z-index: 24; }
 .app-shell > .module-rail { z-index: 25; }
 

@@ -9,7 +9,7 @@ import { displayLedgerDate, displayLedgerMonth } from '../entities/ledger/dates'
 import { formatMoney, ledgerKinds, ledgerStatuses, newTransaction, transactionSign } from '../entities/ledger/model';
 import './LedgerFlow.css';
 
-export function LedgerPeriodToolbar({ params, change, report = false, accounts }) {
+export function LedgerPeriodToolbar({ params, change, report = false, accounts, onToday }) {
   const current = currentLedgerMonth();
   const start = params.get('start') || (report ? shiftLedgerMonth(current, -11) : current);
   const end = params.get('end') || current;
@@ -23,7 +23,7 @@ export function LedgerPeriodToolbar({ params, change, report = false, accounts }
     <label>С месяца<input type="month" aria-label="Начало периода" disabled={allTime} min="1900-01" max={maximum} value={start} onChange={(event) => change('start', event.target.value)}/></label>
     <label>По месяц<input type="month" aria-label="Конец периода" disabled={allTime} min={start} max={maximum} value={end} onChange={(event) => change('end', event.target.value)}/></label>
     <button className="ledger-period-arrow" title="На месяц вперёд" aria-label="На месяц вперёд" disabled={allTime || !validRange || end >= maximum} onClick={() => change(shiftLedgerPeriod(start, end, 1))}><IconChevronRight size={16}/></button>
-    <button disabled={allTime} title="Показать текущий месяц" onClick={() => change({ start: current, end: current })}>Сегодня</button>
+    <button disabled={allTime} title={report ? 'Показать текущий месяц' : 'Перейти к сегодняшней строке'} onClick={onToday ?? (() => change({ start: current, end: current }))}>Сегодня</button>
     <select aria-label="Режим расчёта" value={forecast ? 'forecast' : 'actual'} onChange={(event) => change({ calculation: event.target.value, ...(event.target.value === 'actual' && report && end > current ? { start: start > current ? current : start, end: current } : {}) })}><option value="forecast">Прогноз</option><option value="actual">Факт</option></select>
     {forecast && horizon && !allTime && <button title="Месяц последней операции по активным счетам" onClick={() => change({ start: horizon, end: horizon })}>Последняя операция</button>}
     {report ? <select aria-label="Счёт в периоде" value={params.get('account_id') || ''} onChange={(event) => change('account_id', event.target.value)}><option value="">Все счета</option>{accounts.filter((account) => !account.exclude_from_reports).map((account) => <option key={account.id} value={account.id}>{account.title} · {account.currency}</option>)}</select> : <LedgerAccountPicker accounts={accounts} selected={ledgerSelectedAccountIds(params)} onChange={(ids) => change({ account_id: '', account_ids: ids })}/>}
@@ -55,7 +55,20 @@ function LedgerAccountPicker({ accounts, selected, onChange }) {
   </div>;
 }
 
-export default function LedgerFlow({ scopeId, params, change, onOpen, onCreate }) {
+export default function LedgerFlow({ accounts, params, change, ...tableProps }) {
+  const [todayRequest, setTodayRequest] = useState(null);
+  const goToday = () => {
+    const month = accounts[0]?.balance_as_of?.slice(0, 7) || currentLedgerMonth();
+    setTodayRequest({ month });
+    change({ start: month, end: month });
+  };
+  return <>
+    <LedgerPeriodToolbar params={params} change={change} accounts={accounts} onToday={goToday}/>
+    <FlowTable {...tableProps} params={params} change={change} todayRequest={todayRequest}/>
+  </>;
+}
+
+function FlowTable({ scopeId, params, change, onOpen, onCreate, todayRequest }) {
   const filters = ledgerPeriodFilters(params);
   const query = useQuery({ queryKey: ['ledger-flow', scopeId, filters], queryFn: ({ signal }) => ledgerApi.flow(scopeId, filters, signal) });
   const refresh = useLedgerRefresh(scopeId);
@@ -64,6 +77,16 @@ export default function LedgerFlow({ scopeId, params, change, onOpen, onCreate }
   const copyHeld = useRef(false);
   const headerScroll = useRef(null);
   const bodyScroll = useRef(null);
+  const handledToday = useRef(null);
+  useEffect(() => {
+    if (!todayRequest || todayRequest === handledToday.current || query.isFetching ||
+        filters.start !== todayRequest.month || filters.end !== todayRequest.month) return;
+    const frame = requestAnimationFrame(() => {
+      handledToday.current = todayRequest;
+      bodyScroll.current?.querySelector('tr.is-today')?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [todayRequest, filters.start, filters.end, query.isFetching]);
   const syncScroll = (event, target) => { if (target.current && target.current.scrollLeft !== event.currentTarget.scrollLeft) target.current.scrollLeft = event.currentTarget.scrollLeft; };
   useEffect(() => {
     const update = (event) => { copyHeld.current = event.shiftKey; setCopying(event.shiftKey); };
@@ -132,16 +155,16 @@ function FlowMonthRow({ month, accounts, transactions, daily, asOf, forecast }) 
 }
 function FlowRow({ date, accounts, slots, daily, dragging, busy, today, onOpen, onCreate }) {
   const weekday = new Date(`${date}T12:00:00`).getDay();
-  return <tr className={`${date === today ? 'is-today' : ''} ${weekday === 0 || weekday === 6 ? 'is-weekend' : ''}`}><th scope="row"><time dateTime={date}>{displayLedgerDate(date)}</time><small>{['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'][weekday]}</small></th>{accounts.map((account) => <td key={account.id}><FlowCell date={date} account={account} accounts={accounts} dragging={dragging} busy={busy} balance={daily.get(`${date}:${account.id}`)} cards={slots.get(`${date}:${account.id}`) ?? []} onOpen={onOpen} onCreate={() => onCreate(account)}/></td>)}</tr>;
+  return <tr className={`${date === today ? 'is-today' : ''} ${weekday === 0 || weekday === 6 ? 'is-weekend' : ''}`}><th scope="row"><time dateTime={date}>{displayLedgerDate(date)}</time><small>{['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'][weekday]}</small></th>{accounts.map((account) => <FlowCell key={account.id} date={date} account={account} accounts={accounts} dragging={dragging} busy={busy} balance={daily.get(`${date}:${account.id}`)} cards={slots.get(`${date}:${account.id}`) ?? []} onOpen={onOpen} onCreate={() => onCreate(account)}/>)}</tr>;
 }
 function FlowCell({ date, account, accounts, dragging, busy, balance, cards, onOpen, onCreate }) {
   const { setNodeRef, isOver } = useDroppable({ id: `${date}:${account.id}`, data: { date, account }, disabled: busy || !account.can_write || Boolean(dragging && !canMoveLedgerCard(dragging.transaction, dragging.side, account, accounts)) });
-  return <div ref={setNodeRef} className={`ledger-flow-cell ${isOver ? 'is-over' : ''}`} onDoubleClick={(event) => { if (account.can_write && !busy && !event.target.closest('button,.ledger-flow-card')) onCreate(); }}>
+  return <td ref={setNodeRef} className={`ledger-flow-cell ${isOver ? 'is-over' : ''}`} onDoubleClick={(event) => { if (account.can_write && !busy && !event.target.closest('button,.ledger-flow-card')) onCreate(); }}>
     <div className="ledger-flow-transactions">
       {cards.map((card) => <FlowCard key={`${card.transaction.id}:${card.side}`} {...card} accountId={account.id} busy={busy} onOpen={onOpen}/>)}
     </div>
     <footer><small title={balance ? `На начало дня: ${formatMoney(balance.opening_minor, account.currency)}` : 'Остаток неизвестен или дата ещё не наступила'}>{balance ? formatMoney(balance.closing_minor, account.currency) : '—'}{balance && balance.interest_minor !== '0' && <em>Проценты: {formatMoney(balance.interest_minor, account.currency)}</em>}</small>{account.can_write && <button disabled={busy} aria-label={`Новая операция: ${account.title}, ${date}`} title="Новая операция" onClick={onCreate}><IconPlus size={13}/></button>}</footer>
-  </div>;
+  </td>;
 }
 function FlowCard({ transaction, side, accountId, busy, onOpen }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({ id: `${transaction.id}:${side}`, data: { transaction, side }, disabled: !transaction.can_write || busy });

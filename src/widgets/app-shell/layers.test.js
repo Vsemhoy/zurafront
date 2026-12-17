@@ -13,7 +13,7 @@ const layer = (css, selector) => Number([...rule(css, selector).matchAll(/z-inde
 
 test('shell chrome stays above content menus and below task and project drawer backdrops', () => {
   const backdrops = [layer(pageCss('TaskerPage'), '.inspector-backdrop'), layer(pageCss('TaskerPage'), '.task-comments-backdrop'), layer(pageCss('ProjectorPage'), '.projector-backdrop')];
-  for (const selector of ['.app-shell > .status-bar', '.app-shell > .app-header', '.app-shell > .module-rail']) {
+  for (const selector of ['.app-shell > .module-menu-edge', '.app-shell > .app-header', '.app-shell > .module-rail']) {
     const z = layer(styles, selector);
     assert.ok(z > 20, `${selector} must cover ordinary content menus`);
     for (const backdrop of backdrops) assert.ok(z < backdrop, `${selector} must stay behind the backdrop`);

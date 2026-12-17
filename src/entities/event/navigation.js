@@ -4,6 +4,20 @@ const filterKeys = Object.keys(defaultStructureFilters());
 const views = ['flow', 'days', 'calendar'];
 export const eventMonthKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 
+export function eventHref(scopeId, eventId, params = new URLSearchParams()) {
+  const link = new URLSearchParams({ scope: scopeId, event: eventId });
+  for (const key of ['view', 'month', 'occurrence']) {
+    if (params.has(key)) link.set(key, params.get(key));
+  }
+  return `/events?${link}`;
+}
+
+export function eventLinkScope({ pathname, search }) {
+  if (pathname !== '/events' && pathname !== '/events/') return null;
+  const params = new URLSearchParams(search);
+  return params.get('event') ? params.get('scope') : null;
+}
+
 export function readEventSearch(params, defaults = {}, now = new Date()) {
   const explicit = [...filterKeys, 'view', 'month', 'direction'].some((key) => params.has(key));
   const filters = defaultStructureFilters();

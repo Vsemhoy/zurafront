@@ -1,7 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultStructureFilters } from '../content-navigation/structure.js';
-import { eventMonthKey, readEventSearch, writeEventSearch } from './navigation.js';
+import { eventHref, eventLinkScope, eventMonthKey, readEventSearch, writeEventSearch } from './navigation.js';
+
+test('reader links target the right scope and occurrence without sharing filters or edit mode', () => {
+  const params = new URLSearchParams('month=2026-12&view=calendar&occurrence=e:2026-12-17&edit=1&q=private');
+  const link = new URL(eventHref('second', 'e', params), 'https://example.test');
+  assert.equal(eventLinkScope(link), 'second');
+  assert.deepEqual(Object.fromEntries(link.searchParams), {
+    scope: 'second', event: 'e', month: '2026-12', view: 'calendar', occurrence: 'e:2026-12-17',
+  });
+  assert.equal(eventLinkScope({ pathname: '/events', search: '?event=e' }), null);
+  assert.equal(eventLinkScope({ pathname: '/events', search: '?scope=second' }), null);
+  assert.equal(eventLinkScope({ pathname: '/tasks', search: link.search }), null);
+});
 
 const now = new Date(2026, 9, 26);
 test('a bare Eventor URL restores saved preferences and writes them into a shareable URL', () => {

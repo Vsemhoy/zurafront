@@ -205,7 +205,7 @@
 :is(.equip-page, .lore-page, .darklog-page, .factor-page, .plans-page) {
   padding: 14px 16px;
   min-width: 0;
-  min-height: calc(100vh - 82px);
+  min-height: var(--app-content-height);
   background: var(--workspace-canvas);
 }
 :is(.equip-heading, .lore-toolbar, .darklog-heading, .factor-toolbar, .plans-heading) {

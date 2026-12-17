@@ -1,3 +1,4 @@
+import { eventLinkScope } from '../../entities/event/navigation';
 import { canManageScopeModules, moduleCatalog, moduleEnabled, moduleForPath, visibleModuleOrder } from '../../entities/scope/modules';
 import { ScopeModulesModal } from './ScopeModulesModal';
 import { AvatarImage } from '../../shared/ui/AvatarImage';
@@ -54,7 +55,7 @@ export function AppShell() {
     const [headerSearch, setHeaderSearch] = useState('');
     const rawStopActing = useMutation({ mutationFn: contractorApi.stopActing, onSuccess: () => check() });
     const stopActing = { ...rawStopActing, mutate: () => guardAction(() => rawStopActing.mutate()) };
-    const { data: scopes = [] } = useQuery({ queryKey: ['scopes'], queryFn: scopeApi.list, refetchInterval: 30000 });
+    const { data: scopes = [], isPending: loadingScopes } = useQuery({ queryKey: ['scopes'], queryFn: scopeApi.list, refetchInterval: 30000 });
     const [activeScopeId, setActiveScopeId] = useState(() => localStorage.getItem('zuratax-active-scope'));
     const [scopeOpen, setScopeOpen] = useState(false);
     const [modulesOpen, setModulesOpen] = useState(false);
@@ -65,11 +66,18 @@ export function AppShell() {
     const [menuOpen, setMenuOpen] = useState(false);
     if (menuOpen && !mobile) setMenuOpen(false);
     const openMenu = () => { setAvatarOpen(false); setMenuOpen(true); };
-    const routeScopeId = location.pathname.match(/^\/(?:lore|darklog|ledger|exploiter|factor|contacts|contractors|specifications)\/([^/]+)\//)?.[1]
+    const linkedScopeId = eventLinkScope(location);
+    const routeScopeId = linkedScopeId ?? location.pathname.match(/^\/(?:lore|darklog|ledger|exploiter|factor|contacts|contractors|specifications)\/([^/]+)\//)?.[1]
         ?? location.pathname.match(/^\/content\/diagrams\/([^/]+)\//)?.[1];
     const activeScope = scopes.find((scope) => scope.id === routeScopeId) ?? scopes.find((scope) => scope.id === activeScopeId) ?? scopes[0] ?? null;
-    useEffect(() => { if (activeScope)
-        localStorage.setItem('zuratax-active-scope', activeScope.id); }, [activeScope]);
+    const missingEventScope = linkedScopeId && activeScope?.id !== linkedScopeId;
+    // Keep the selected workspace when the reader closes and strips the link parameters.
+    if (linkedScopeId && !missingEventScope && linkedScopeId !== activeScopeId) {
+        setActiveScopeId(linkedScopeId);
+    }
+    useEffect(() => {
+        if (activeScope && !missingEventScope) localStorage.setItem('zuratax-active-scope', activeScope.id);
+    }, [activeScope, missingEventScope]);
     useEffect(() => {
         const focusSearch = (event) => {
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -86,7 +94,7 @@ export function AppShell() {
         if (query.length >= 2) navigate(`/search?type=${moduleEnabled(activeScope, 'tasker') ? 'task' : 'all'}&q=${encodeURIComponent(query)}`);
     };
     const selectScope = (scope) => {
-      if (scope.id === activeScope?.id) return;
+      if (scope.id === activeScope?.id && !missingEventScope) return;
       guardAction(() => {
         setActiveScopeId(scope.id);
         if (routeScopeId) navigate(moduleCatalog[moduleForPath(location.pathname)]?.path ?? '/');
@@ -120,7 +128,7 @@ export function AppShell() {
         <form className="command-search" onSubmit={submitSearch}><IconSearch size={19}/><input ref={searchRef} value={headerSearch} onChange={(event) => setHeaderSearch(event.target.value)} placeholder={t('search')}/></form>
         <div className="header-actions"><button className={`monitoring-trigger ${location.pathname === '/monitoring' ? 'active' : ''}`} aria-label="Мониторинг сервера" title="Мониторинг сервера · Zuratax v2.1" onClick={() => navigate('/monitoring')}><IconActivity /></button>{moduleEnabled(activeScope, 'chat') && <button className={`chat-trigger ${currentModule === 'chat' ? 'active' : ''}`} aria-label="БО · Чат" title="БО · Чат" aria-current={currentModule === 'chat' ? 'page' : undefined} onClick={() => guardAction(() => navigate('/chat'))}><IconMessageCircle /></button>}<div className="avatar-menu-wrap"><button className="avatar" onClick={() => setAvatarOpen(!avatarOpen)} title={user?.name} aria-expanded={avatarOpen}>{user?.avatar ? <AvatarImage avatar={user.avatar} name={user.name}/> : user?.name.slice(0, 2).toUpperCase()}</button>{avatarOpen && <div className="avatar-menu"><header><strong>{user?.name}</strong><small>{user?.email ?? user?.identity ?? ''}</small></header><button className="avatar-menu__item" onClick={() => { setAvatarOpen(false); void logout(); }}><IconLogout size={16}/><span>Логаут</span></button></div>}</div></div>
       </header>
-      {unavailable ? <main className="scope-module-unavailable"><h1>{moduleCatalog[currentModule].label} отключён</h1><p>Владелец отключил этот модуль в скоупе «{activeScope.name}». Данные сохранены.</p>{canManageModules && <button onClick={openModules}>Настроить модули</button>}<button onClick={() => navigate('/')}>На главную</button></main> : <Outlet key={`${activeScope?.id}:${JSON.stringify(activeScope?.modules?.enabled)}`} context={{ activeScope }}/>}
+      {missingEventScope ? <main className="scope-module-unavailable">{loadingScopes ? 'Загружаю…' : <><h1>Скоуп события недоступен</h1><button onClick={() => navigate('/events')}>Открыть Ивентор</button></>}</main> : unavailable ? <main className="scope-module-unavailable"><h1>{moduleCatalog[currentModule].label} отключён</h1><p>Владелец отключил этот модуль в скоупе «{activeScope.name}». Данные сохранены.</p>{canManageModules && <button onClick={openModules}>Настроить модули</button>}<button onClick={() => navigate('/')}>На главную</button></main> : <Outlet key={`${activeScope?.id}:${JSON.stringify(activeScope?.modules?.enabled)}`} context={{ activeScope }}/>}
       {scopeOpen && <ScopeMenu scopes={scopes} active={activeScope} userId={user?.id} canManageModules={canManageModules} onModules={openModules} onSelect={selectScope} onAppearance={() => guardAction(() => { setScopeOpen(false); setAppearanceOpen(true); })} onClose={() => setScopeOpen(false)}/>}
       {modulesOpen && canManageModules && activeScope && <ScopeModulesModal key={activeScope.id} scope={activeScope} onClose={() => setModulesOpen(false)}/>}
       {appearanceOpen && activeScope && <ScopeAppearanceModal key={activeScope.id} scope={activeScope} onClose={() => setAppearanceOpen(false)} onPreview={setAppearancePreview}/>}
